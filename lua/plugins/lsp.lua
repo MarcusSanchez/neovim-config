@@ -27,7 +27,17 @@ return {
             end,
             desc = "Go Back (Pop Tagstack)",
           },
-          { "K", false }, -- hover is on gk (config/keymaps.lua)
+          { "K", false }, -- hover is on gk instead (looked up when pressed:
+          -- noice replaces vim.lsp.buf.hover with its styled one after this
+          -- spec is read, so a direct reference here would be the stock hover).
+          {
+            "gk",
+            function()
+              vim.lsp.buf.hover()
+            end,
+            has = "hover",
+            desc = "LSP Hover",
+          },
         },
       },
       gopls = {
@@ -46,6 +56,7 @@ return {
       tailwindcss = {
         filetypes_include = { "tailwind.config.js" },
       },
+      bashls = {}, -- shell scripts (mason's bash-language-server)
       nil_ls = {
         settings = {
           -- fetch flake inputs into the store automatically instead of asking

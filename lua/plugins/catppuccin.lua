@@ -1,20 +1,14 @@
+-- Catppuccin Mocha, transparent, with highlights tracking a GoLand scheme.
+-- These opts merge into LazyVim's catppuccin spec (its integrations and
+-- undercurls stay); LazyVim loads the colorscheme named below at startup.
 return {
-  "catppuccin/nvim",
-  name = "catppuccin",
-  lazy = false,
-  priority = 1000,
-  config = function()
-    require("catppuccin").setup({
+  { "LazyVim/LazyVim", opts = { colorscheme = "catppuccin-mocha" } },
+  {
+    "catppuccin/nvim",
+    name = "catppuccin",
+    opts = {
       flavour = "mocha",
       transparent_background = true,
-      integrations = {
-        cmp = true,
-        semantic_tokens = true,
-        gitsigns = true,
-        nvimtree = true,
-        treesitter = true,
-        telescope = true,
-      },
       highlight_overrides = {
         all = function(colors)
           local fall = "#dabb9b"
@@ -28,12 +22,10 @@ return {
             ["@boolean"] = { fg = colors.mauve, style = { "italic" } },
             ["@constant.builtin"] = { fg = colors.mauve, style = { "italic" } },
             ["@function.builtin"] = { fg = colors.blue },
-            ["@field"] = { fg = colors.red },
             ["@property"] = { fg = colors.red },
-            ["@namespace"] = { fg = colors.subtext1, style = { "italic" } },
+            ["@module"] = { fg = colors.subtext1, style = { "italic" } },
             ["@variable"] = { fg = colors.subtext1 },
             ["@variable.member"] = { fg = colors.red },
-            ["@parameter"] = { fg = fall },
             ["@variable.parameter"] = { fg = fall },
             ["@number"] = { fg = colors.sky },
             ["@operator"] = { fg = cherry_blossom },
@@ -41,10 +33,6 @@ return {
             ["@punctuation.delimiter"] = { fg = colors.overlay2 },
             ["@punctuation.special"] = { fg = cherry_blossom },
             ["@lsp.type.enumMember"] = { fg = colors.peach },
-            DiagnosticUnderlineError = { style = { "undercurl" } },
-            DiagnosticUnderlineWarn = { style = { "undercurl" } },
-            DiagnosticUnderlineHint = { style = { "undercurl" } },
-
             -- treesitter-context: shade the pinned scope line's background so
             -- it reads as a distinct bar, no underline/separator needed (the
             -- separator-row experiment is commented in nvim-treesitter-context.lua)
@@ -61,6 +49,8 @@ return {
             -- SnacksPicker* group links down to these four, so overriding the
             -- roots covers the input, list, preview and box windows too.
             SnacksPicker = { fg = colors.text, bg = "NONE" },
+            -- …except the input box, which links to NormalFloat on its own
+            SnacksPickerInput = { fg = colors.text, bg = "NONE" },
             SnacksPickerBorder = { fg = colors.blue, bg = "NONE" },
             SnacksPickerTitle = { fg = colors.subtext0, bg = "NONE" },
             SnacksPickerFooter = { fg = colors.subtext0, bg = "NONE" },
@@ -70,6 +60,20 @@ return {
             -- the pickers
             CursorPopup = { fg = colors.text, bg = "NONE" },
             CursorPopupBorder = { fg = colors.blue, bg = "NONE" },
+
+            -- unused code: painted gray instead of a diagnostic
+            -- (lua/util/diagnostics.lua), as JetBrains does
+            UnusedSymbol = { fg = colors.overlay1 },
+
+            -- the completion menu (plugins/blink.lua) in the same popup: the
+            -- selection is the cursor line as in the picker lists, matched
+            -- characters blue as the pickers' are, details dimmed
+            BlinkCmpMenuSelection = { link = "CursorLine" },
+            BlinkCmpLabelMatch = { fg = colors.blue },
+            BlinkCmpLabelDescription = { fg = colors.overlay1 },
+            BlinkCmpLabelDetail = { fg = colors.overlay1 },
+            BlinkCmpSource = { fg = colors.overlay1 },
+            BlinkCmpDocSeparator = { fg = colors.blue, bg = "NONE" },
 
             -- golang
             ["@lsp.typemod.variable.defaultLibrary.go"] = { fg = colors.peach },
@@ -87,7 +91,6 @@ return {
 
             -- JS/TS/JSX/TSX
             ["@keyword.operator.tsx"] = { fg = colors.mauve },
-            ["@keyword.operator.ts"] = { fg = colors.mauve },
             ["@tag.builtin"] = { fg = colors.red },
             ["@tag.attribute"] = { fg = fall },
             ["@tag.attribute.tsx"] = { fg = fall },
@@ -106,13 +109,19 @@ return {
 
             -- rust
             ["@lsp.type.macro.rust"] = { fg = colors.blue },
+            -- treesitter captures every path qualifier as @module, so a type
+            -- used as one (`Dongle::open()`) inherited the namespace italic
+            -- even under rust-analyzer's struct token (attributes combine;
+            -- a token can't un-italic). Keep the capture upright and let
+            -- the semantic token say which qualifiers are real modules.
+            ["@module.rust"] = { fg = colors.yellow, style = {} },
+            ["@lsp.type.namespace.rust"] = { fg = colors.yellow, style = { "italic" } },
 
             -- zig
             ["@keyword.import.zig"] = { fg = colors.blue },
           }
         end,
       },
-    })
-    vim.cmd.colorscheme("catppuccin-mocha")
-  end,
+    },
+  },
 }

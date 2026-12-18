@@ -20,7 +20,8 @@ end
 -- Navigation
 --------------------------------------------------------------------------------
 
--- Jump to start/end of line with Shift+H/L
+-- Jump to start/end of line with Shift+H/L (LazyVim gives them to the
+-- buffer line otherwise)
 map({ "n", "x" }, "<S-h>", "_", opts("Go to First Non-Blank Character"))
 map({ "n", "x" }, "<S-l>", "$", opts("Go to End of Line"))
 
@@ -29,10 +30,13 @@ map({ "n", "x" }, "<S-l>", "$", opts("Go to End of Line"))
 map({ "n", "x" }, "<S-J>", "<C-U>", opts("Scroll Half Page Up"))
 map({ "n", "x" }, "<S-K>", "<C-D>", opts("Scroll Half Page Down"))
 
--- Swap j and k in normal, visual, and operator-pending mode
--- (operator-pending covers dj/dk, cj/ck, etc. — no separate swaps needed)
-map({ "n", "x", "o" }, "j", "k", opts("Up (j/k swapped)"))
-map({ "n", "x", "o" }, "k", "j", opts("Down (j/k swapped)"))
+-- Swap j and k. Without a count they move by display line (gj/gk), as
+-- LazyVim's own j/k do, so a wrapped paragraph is walked screen row by
+-- screen row; with a count, and for operators (dj/dk, cj/ck), by line.
+map({ "n", "x" }, "j", "v:count == 0 ? 'gk' : 'k'", { expr = true, silent = true, desc = "Up (j/k swapped)" })
+map({ "n", "x" }, "k", "v:count == 0 ? 'gj' : 'j'", { expr = true, silent = true, desc = "Down (j/k swapped)" })
+map("o", "j", "k", opts("Up (j/k swapped)"))
+map("o", "k", "j", opts("Down (j/k swapped)"))
 
 -- ...and everywhere else vim spells "down" as j and "up" as k:
 -- window focus (<C-w>j / <C-w><C-j>), window moves (<C-w>J), fold jumps
@@ -51,35 +55,13 @@ map({ "n", "x", "o" }, "zk", "zj", opts("Next Fold Start (j/k swapped)"))
 -- Indentation & Tabs
 --------------------------------------------------------------------------------
 
--- Indent/dedent the selection while keeping it anchored to the same text.
--- Measures how much each endpoint's line actually shifted, so it works with
--- any shiftwidth and with partially-indented lines.
-local function shift_selection(op)
-  local cl, cc = vim.fn.line("."), vim.fn.col(".")
-  local al, ac = vim.fn.line("v"), vim.fn.col("v")
-  local cursor_first = cl < al or (cl == al and cc < ac)
-  local clen, alen = #vim.fn.getline(cl), #vim.fn.getline(al)
-  vim.cmd("normal! " .. op)
-  local cpos = { cl, math.max(cc + #vim.fn.getline(cl) - clen, 1) }
-  local apos = { al, math.max(ac + #vim.fn.getline(al) - alen, 1) }
-  local first, last = apos, cpos
-  if cursor_first then
-    first, last = cpos, apos
-  end
-  vim.fn.setpos("'<", { 0, first[1], first[2], 0 })
-  vim.fn.setpos("'>", { 0, last[1], last[2], 0 })
-  vim.cmd("normal! gv")
-  -- gv leaves the cursor on '>'; put it back on the end the user was on
-  if cursor_first then
-    vim.cmd("normal! o")
-  end
-end
-
+-- Indent/dedent the selection while keeping it selected and anchored to the
+-- same text (lua/util/editing.lua)
 map("x", "<Tab>", function()
-  shift_selection(">")
+  require("util.editing").shift_selection(">")
 end, opts("Indent Selection (keep selection)"))
 map("x", "<S-Tab>", function()
-  shift_selection("<")
+  require("util.editing").shift_selection("<")
 end, opts("Dedent Selection (keep selection)"))
 map("n", "<S-Tab>", "<<", opts("Dedent Line"))
 
@@ -90,24 +72,48 @@ map("n", "<Tab>", "i<tab>", opts("Insert Tab"))
 -- Insert Mode Enhancements
 --------------------------------------------------------------------------------
 
--- 'jj' to exit insert mode
-map("i", "jj", "<Esc>", opts("Exit Insert Mode"))
+-- Leave insert mode where the insert ended instead of one column back
+-- (lua/util/editing.lua): `a jj` repeated walks right, `i jj` stays put
+local function leave_insert()
+  return require("util.editing").leave_insert()
+end
+map("i", "<Esc>", leave_insert, { expr = true, desc = "Exit Insert Mode (stay put)" })
+map("i", "jj", leave_insert, { expr = true, desc = "Exit Insert Mode" })
 
 --------------------------------------------------------------------------------
 -- Line Manipulation
 --------------------------------------------------------------------------------
 
--- Shift+N collapses content (joins lines)
-map("n", "<S-N>", "J", opts("Join Lines"))
+-- Shift+N collapses content (joins lines; Shift+J is the half-page scroll)
+-- — except while a search's matches are highlighted, when it goes to the
+-- previous match (n goes to the next; <Esc> clears the highlighting and
+-- Shift+N joins again). Previous is up the file whichever way the search
+-- was made, as n is always down it.
+-- (zv: a mapped search opens no fold by itself, as a typed one does)
+map("n", "<S-N>", function()
+  if vim.v.hlsearch == 1 then
+    return (vim.v.searchforward == 1 and "N" or "n") .. "zv"
+  end
+  return "J"
+end, { expr = true, desc = "Previous Search Match / Join Lines" })
+map("x", "<S-N>", "J", opts("Join Lines"))
+
+-- Remove LazyVim's default Alt+j/k line-move mappings in every mode they're
+-- set (the reversed versions live on <S-A-j>/<S-A-k> below). Best-effort, in
+-- case a LazyVim update changes them — a hard del would abort this whole file.
+for _, mode in ipairs({ "n", "i", "v" }) do
+  pcall(del, mode, "<A-k>")
+  pcall(del, mode, "<A-j>")
+end
 
 -- Normal mode - move lines up and down (reversed)
 -- silent! keeps the move a no-op (instead of E16) at the buffer edges
-map("n", "<S-A-j>", "<cmd>execute 'silent! move .-' . (v:count1 + 1)<cr>==", { desc = "Move Line Up (reversed)" })
-map("n", "<S-A-k>", "<cmd>execute 'silent! move .+' . v:count1<cr>==", { desc = "Move Line Down (reversed)" })
+map("n", "<S-A-j>", "<cmd>execute 'silent! move .-' . (v:count1 + 1)<cr>==", opts("Move Line Up (reversed)"))
+map("n", "<S-A-k>", "<cmd>execute 'silent! move .+' . v:count1<cr>==", opts("Move Line Down (reversed)"))
 
 -- Insert mode - move lines up and down (reversed)
-map("i", "<S-A-j>", "<esc><cmd>silent! m .-2<cr>==gi", { desc = "Move Line Up (reversed)" })
-map("i", "<S-A-k>", "<esc><cmd>silent! m .+1<cr>==gi", { desc = "Move Line Down (reversed)" })
+map("i", "<S-A-j>", "<esc><cmd>silent! m .-2<cr>==gi", opts("Move Line Up (reversed)"))
+map("i", "<S-A-k>", "<esc><cmd>silent! m .+1<cr>==gi", opts("Move Line Down (reversed)"))
 
 -- Visual mode - move lines up and down (reversed)
 map(
@@ -138,7 +144,7 @@ map("n", "<S-Space>", "<leader><space>", { remap = true, desc = "Find Files (Roo
 -- (same picker as <leader>/)
 map("n", "gs", function()
   require("util.symbols").search()
-end, { desc = "Search Workspace Symbols" })
+end, opts("Search Workspace Symbols"))
 map("n", "g/", "<leader>/", { remap = true, desc = "Grep (Root Dir)" })
 
 --------------------------------------------------------------------------------
@@ -149,34 +155,36 @@ map("n", "g/", "<leader>/", { remap = true, desc = "Grep (Root Dir)" })
 map("n", ",q", "<leader>bd", { remap = true, desc = "Close Current Buffer" })
 
 -- let ,f format the current buffer
-map("n", ",f", ":w<CR>", { desc = "Format + Save Current Buffer" })
+map("n", ",f", ":w<CR>", opts("Format + Save Current Buffer"))
 
--- snacks explorer sidebar (lua/util/explorer.lua; the oil/harpoon
--- alternatives are benched in lua/benched/). ,a opens it, focuses it when
--- open, closes it when focused; ,c closes it.
+-- snacks explorer sidebar (lua/util/explorer.lua; oil lives next to it on
+-- `-`/`,o`, harpoon on `,h…`, neo-tree is benched in lua/benched/). ,a opens
+-- it, focuses it when open, closes it when focused; ,c closes it.
 map("n", ",a", function()
   require("util.explorer").toggle()
-end, { desc = "Toggle/Focus Explorer (Root Dir)" })
+end, opts("Toggle/Focus Explorer (Root Dir)"))
 map("n", ",c", function()
   require("util.explorer").close()
-end, { desc = "Close Explorer" })
+end, opts("Close Explorer"))
 
 -- use ,w and ,e to cycle windows
-map("n", ",w", "<C-w>h", { desc = "Go to Left Window" })
-map("n", ",e", "<C-w>l", { desc = "Go to Right Window" })
-map("n", "<leader>j", "<C-w>k", { desc = "Go to Top Window" })
-map("n", "<leader>k", "<C-w>j", { desc = "Go to Bottom Window" })
+map("n", ",w", "<C-w>h", opts("Go to Left Window"))
+map("n", ",e", "<C-w>l", opts("Go to Right Window"))
+map("n", "<leader>j", "<C-w>k", opts("Go to Top Window"))
+map("n", "<leader>k", "<C-w>j", opts("Go to Bottom Window"))
 
 -- use Alt + (h/l) to go forward and back buffers
-map("n", "<A-h>", "<cmd>bprevious<cr>", { desc = "Previous Buffer" })
-map("n", "<A-l>", "<cmd>bnext<cr>", { desc = "Next Buffer" })
+map("n", "<A-h>", "<cmd>bprevious<cr>", opts("Previous Buffer"))
+map("n", "<A-l>", "<cmd>bnext<cr>", opts("Next Buffer"))
 
 --------------------------------------------------------------------------------
 -- Clipboard, Delete, and Yank Behavior
 --------------------------------------------------------------------------------
 
--- Backspace and Delete without yanking to clipboard
-map({ "n", "x" }, "<BS>", [["_dh]], opts("Backspace (No Yank)"))
+-- Backspace and Delete without yanking to clipboard (in visual mode the
+-- selection goes, nothing more)
+map("n", "<BS>", [["_dh]], opts("Backspace (No Yank)"))
+map("x", "<BS>", [["_d]], opts("Delete Selection (No Yank)"))
 map({ "n", "x" }, "<Del>", [["_<Del>]], opts("Delete Character (No Yank)"))
 
 -- Prevent 'd', 'D' from yanking
@@ -187,8 +195,19 @@ map("n", "D", [["_D]], opts("Delete to End of Line (No Yank)"))
 map("x", "p", [["_dP]], opts("Paste Over Selection (No Yank)"))
 map("x", "P", [["_dP]], opts("Paste Over Selection (No Yank)"))
 
--- s in visual mode substitutes the selection without yanking
+-- gc on a selection within a line: a block comment around it, IntelliJ
+-- style (lua/util/comment.lua); linewise selections stay line comments
+map("x", "gc", function()
+  return require("util.comment").operator()
+end, { expr = true, desc = "Toggle Comment (block within a line)" })
+
+-- s in visual mode substitutes the selection without yanking (this is the
+-- one mode flash's `s` doesn't get; flash keeps o, and in normal mode its
+-- jump goes through util/goto so gh comes back from it)
 map("x", "s", [["_di]], opts("Substitute Selection (No Yank)"))
+map("n", "s", function()
+  require("util.goto").flash()
+end, opts("Flash"))
 
 --------------------------------------------------------------------------------
 -- Word Motions Customization
@@ -208,10 +227,14 @@ for lhs, motion in pairs(word_motions) do
   end, opts(motion[3]))
 end
 
--- Uppercase WORD movements
-map({ "n", "x" }, "W", "B", opts("Previous WORD Start"))
-map({ "n", "x" }, "E", "W", opts("Next WORD Start"))
-map({ "n", "x" }, "B", "E", opts("Next WORD End"))
+-- Uppercase WORD movements, the same way round
+for lhs, motion in pairs({
+  W = { "B", "Previous WORD Start" },
+  E = { "W", "Next WORD Start" },
+  B = { "E", "Next WORD End" },
+}) do
+  map({ "n", "x" }, lhs, motion[1], opts(motion[2]))
+end
 
 --------------------------------------------------------------------------------
 -- Miscellaneous Utility Keymaps
@@ -220,9 +243,6 @@ map({ "n", "x" }, "B", "E", opts("Next WORD End"))
 -- Shift+U to redo
 map("n", "<S-U>", "<C-R>", opts("Redo"))
 
--- ,d to fold under cursor
-map("n", ",d", "za", { desc = "Toggle Fold Under Cursor" })
-
 -- ,r to rename symbol under cursor
 map("n", ",r", "<leader>cr", { remap = true, desc = "Rename Symbol Under Cursor" })
 
@@ -230,18 +250,13 @@ map("n", ",r", "<leader>cr", { remap = true, desc = "Rename Symbol Under Cursor"
 map("x", ",r", "<Esc>,r", { remap = true, desc = "Rename Symbol Under Cursor" })
 
 -- <leader>hc to inspect treesitter captures / highlights under cursor
-map("n", "<leader>hc", "<cmd>Inspect<CR>", { desc = "Inspect Highlights Under Cursor" })
+map("n", "<leader>hc", "<cmd>Inspect<CR>", opts("Inspect Highlights Under Cursor"))
 
 --------------------------------------------------------------------------------
 -- LSP & Diagnostics
 --------------------------------------------------------------------------------
 
--- Quick documentation with 'gk'
-vim.api.nvim_create_autocmd("LspAttach", {
-  callback = function(args)
-    map("n", "gk", vim.lsp.buf.hover, { buffer = args.buf, desc = "LSP Hover" })
-  end,
-})
+-- (gk hover is an LSP key in plugins/lsp.lua, next to the disabled K)
 
 -- <Esc> keeps LazyVim's behaviour (clear hlsearch, stop snippet) and also
 -- dismisses the gk hover / signature docs and the ge float (lua/util/popup.lua)
@@ -252,36 +267,17 @@ end, { expr = true, desc = "Escape, Clear hlsearch, Dismiss Popups" })
 -- ge opens the line's diagnostics in a float styled like the gk hover
 map("n", "ge", function()
   require("util.popup").diagnostics()
-end, { desc = "Show Diagnostics (Float)" })
+end, opts("Show Diagnostics (Float)"))
 
 -- make ,g open code actions
 map("n", ",g", "<leader>ca", { remap = true, desc = "Code Actions" })
 
 --------------------------------------------------------------------------------
--- Multicursor
---------------------------------------------------------------------------------
-
--- Remove LazyVim's default Alt+j/k line-move mappings in every mode they're
--- set (the reversed versions live on <S-A-j>/<S-A-k> above). Best-effort, in
--- case a LazyVim update changes them — a hard del would abort this whole file.
-for _, mode in ipairs({ "n", "i", "v" }) do
-  pcall(del, mode, "<A-k>")
-  pcall(del, mode, "<A-j>")
-end
-
-local mc = require("multicursor-nvim")
-map({ "n", "x" }, "<C-j>", function()
-  mc.lineAddCursor(-1, { skipEmpty = false })
-end, { desc = "Add Cursor Above" })
-map({ "n", "x" }, "<C-k>", function()
-  mc.lineAddCursor(1, { skipEmpty = false })
-end, { desc = "Add Cursor Below" })
-
---------------------------------------------------------------------------------
 -- Text Wrapping (tenaille.nvim)
 --------------------------------------------------------------------------------
 
--- Wrap the visual selection in a delimiter pair (setup lives in the spec)
+-- Wrap the visual selection in a delimiter pair (setup lives in the spec).
+-- `<` here replaces visual dedent, which lives on <S-Tab> above.
 local wrap = require("tenaille").wrap
 local delimiters = {
   ['"'] = { '"', '"' },

@@ -1,15 +1,16 @@
 return {
   "jake-stewart/multicursor.nvim",
   branch = "1.0",
+  -- the keys that load the plugin; the mappings themselves are below
   keys = {
-    { "<C-j>", mode = { "n", "x" }, desc = "Add cursor above" },
-    { "<C-k>", mode = { "n", "x" }, desc = "Add cursor below" },
-    { "<leader><up>", mode = { "n", "x" }, desc = "Skip cursor above" },
-    { "<leader><down>", mode = { "n", "x" }, desc = "Skip cursor below" },
-    { "<M-S-l>", mode = { "n", "x" }, desc = "Add cursor by matching word" },
-    { "<leader>s", mode = { "n", "x" }, desc = "Skip cursor by matching word" },
-    { "<leader>N", mode = { "n", "x" }, desc = "Add cursor by matching selection" },
-    { "<leader>S", mode = { "n", "x" }, desc = "Skip cursor by matching selection" },
+    { "<C-j>", mode = { "n", "x" }, desc = "Add Cursor Above" },
+    { "<C-k>", mode = { "n", "x" }, desc = "Add Cursor Below" },
+    { "<leader><up>", mode = { "n", "x" }, desc = "Skip Cursor Above" },
+    { "<leader><down>", mode = { "n", "x" }, desc = "Skip Cursor Below" },
+    { "<M-S-l>", mode = { "n", "x" }, desc = "Add Cursor by Matching Word (Next)" },
+    { "<M-S-n>", mode = { "n", "x" }, desc = "Add Cursor by Matching Word (Prev)" },
+    { "<M-S-s>", mode = { "n", "x" }, desc = "Skip Cursor by Matching Word (Next)" },
+    { "<M-S-b>", mode = { "n", "x" }, desc = "Skip Cursor by Matching Word (Prev)" },
   },
   config = function()
     local mc = require("multicursor-nvim")
@@ -17,7 +18,14 @@ return {
 
     local set = vim.keymap.set
 
-    -- Add or skip cursor above/below the main cursor.
+    -- Add or skip cursor above/below the main cursor (<C-j> above, <C-k>
+    -- below: j/k are swapped in this config).
+    set({ "n", "x" }, "<C-j>", function()
+      mc.lineAddCursor(-1, { skipEmpty = false })
+    end, { desc = "Add Cursor Above" })
+    set({ "n", "x" }, "<C-k>", function()
+      mc.lineAddCursor(1, { skipEmpty = false })
+    end, { desc = "Add Cursor Below" })
     set({ "n", "x" }, "<leader><up>", function()
       mc.lineSkipCursor(-1)
     end, { desc = "Skip Cursor Above" })
@@ -25,17 +33,20 @@ return {
       mc.lineSkipCursor(1)
     end, { desc = "Skip Cursor Below" })
 
-    -- Add or skip adding a new cursor by matching word/selection
+    -- Add or skip the next/previous match of the word or selection: one
+    -- Alt-Shift family (l next, n previous, as `n`/`N` search; s skip the
+    -- next, b skip back; h in the layer below lets the last one go). Off
+    -- <leader>s, which is LazyVim's search prefix.
     set({ "n", "x" }, "<M-S-l>", function()
       mc.matchAddCursor(1)
     end, { desc = "Add Cursor by Matching Word (Next)" })
-    set({ "n", "x" }, "<leader>s", function()
-      mc.matchSkipCursor(1)
-    end, { desc = "Skip Cursor by Matching Word (Next)" })
-    set({ "n", "x" }, "<leader>N", function()
+    set({ "n", "x" }, "<M-S-n>", function()
       mc.matchAddCursor(-1)
     end, { desc = "Add Cursor by Matching Word (Prev)" })
-    set({ "n", "x" }, "<leader>S", function()
+    set({ "n", "x" }, "<M-S-s>", function()
+      mc.matchSkipCursor(1)
+    end, { desc = "Skip Cursor by Matching Word (Next)" })
+    set({ "n", "x" }, "<M-S-b>", function()
       mc.matchSkipCursor(-1)
     end, { desc = "Skip Cursor by Matching Word (Prev)" })
 

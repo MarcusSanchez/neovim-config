@@ -30,11 +30,14 @@ require("lazy").setup({
     version = false, -- always use the latest git commit
     -- version = "*", -- try installing the latest stable version for plugins that support semver
   },
-  install = { colorscheme = { "tokyonight", "habamax" } },
-  checker = {
-    enabled = true, -- check for plugin updates periodically
-    notify = false, -- notify on update
-  }, -- automatically check for plugin updates
+  install = { colorscheme = { "catppuccin", "habamax" } },
+  -- no background update checks: with notify off they only ran git for
+  -- every plugin at startup and hourly (and left a timer open per run) for
+  -- a result nothing showed. :Lazy check (or sync) when wanted.
+  checker = { enabled = false },
+  -- no watching the config for changes: it stat()ed every spec file every
+  -- 2 s to announce a change that needs a restart anyway
+  change_detection = { enabled = false },
   performance = {
     rtp = {
       -- disable some rtp plugins
