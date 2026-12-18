@@ -17,7 +17,7 @@ vim.g.ai_cmp = false
 -- shows it, but building it starts trouble's throttles, each a libuv check
 -- handle that runs on every turn of the event loop
 vim.g.trouble_lualine = false
--- h/l cross line ends
+-- h/l cross line ends (the fold caret follows suit: crease.nvim)
 vim.opt.whichwrap:append("h,l")
 
 -- the terminal tab title
@@ -28,6 +28,15 @@ vim.opt.titlestring = "nvim"
 -- LSP workspace root. Keeps <space><space>/g/ searching the whole repo
 -- (frontend/, mobile/, ...) even when editing backend/main.go.
 vim.g.root_spec = { "cwd" }
+
+-- Folds are crease.nvim's (plugins/crease.lua): it sets the fold options
+-- in each window as a file is shown there. LazyVim's own switches
+-- (treesitter folds in plugins/treesitter.lua, LSP folds in
+-- plugins/lsp.lua) are off so nothing swaps the expression out from
+-- under it.
+-- Sessions don't record folds: a session keeps them by line number, and
+-- crease keeps them by the text they hide.
+vim.opt.sessionoptions:remove("folds")
 
 -- No swap files: the file on disk is the truth, always. A swap file's two
 -- jobs — recovering unsaved text after a crash, warning that another

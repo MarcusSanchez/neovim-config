@@ -1,5 +1,5 @@
--- The Rust suite: the noise checker, gs symbol filtering and italics,
--- with rust-analyzer (tests/fixtures/rust).
+-- The Rust suite: the noise checker, gs symbol filtering, italics, and
+-- fold shapes with rust-analyzer (tests/fixtures/rust).
 local lib = dofile(debug.getinfo(1, "S").source:sub(2):match("^(.*)/[^/]*$") .. "/lib.lua")
 lib.suite("rust-analyzer", function(t)
   local dir = vim.fn.expand("%:p:h:h")
@@ -93,4 +93,141 @@ lib.suite("rust-analyzer", function(t)
   end, 250)
   t.check("type as path qualifier (`Dongle::open`) upright", italic_at(trow, tcol), false)
   t.check("module qualifier (`dongle::Error`) italic", italic_at(mrow, mcol), true)
+  -- folds: rust-analyzer's ranges, normalised (crease.nvim) so a
+  -- fold hides its closing bracket and wrapped parameters keep `) -> R {`
+  vim.fn.writefile({
+    "use std::{",
+    "    collections::HashMap,",
+    "    fmt,",
+    "};",
+    "",
+    "/// Doc comment line one",
+    "/// Doc comment line two",
+    "pub struct Core {",
+    "    tracker: u8,",
+    "    groups: Vec<u8>,",
+    "}",
+    "",
+    "impl Core {",
+    "    fn poll(&mut self) -> Result<u8, fmt::Error> {",
+    "        Ok(self.tracker)",
+    "    }",
+    "",
+    "    fn send(",
+    "        &mut self,",
+    "        channel: u8,",
+    "        speed: u8,",
+    "    ) -> Result<(), fmt::Error> {",
+    "        let groups: Vec<State> = self",
+    "            .groups",
+    "            .iter()",
+    "            .map(|g| State {",
+    "                mac: *g,",
+    "                online: true,",
+    "            })",
+    "            .collect();",
+    "        if channel > 0 {",
+    "            self.tracker = speed;",
+    "        } else {",
+    "            self.tracker = 0;",
+    "        }",
+    "        match channel {",
+    "            0 => {",
+    "                self.tracker = 1;",
+    "            }",
+    "            _ => {}",
+    "        }",
+    "        println!(",
+    '            "{} {}",',
+    "            channel,",
+    "            speed",
+    "        );",
+    "        let arr = [",
+    "            1,",
+    "            2,",
+    "        ];",
+    "        Ok(())",
+    "    }",
+    "}",
+    "",
+    "struct State {",
+    "    mac: u8,",
+    "    online: bool,",
+    "}",
+    "",
+    "fn cond(x: Option<u8>) -> u8 {",
+    "    if x",
+    "        .map(|v| v + 1)",
+    "        .is_some()",
+    "    {",
+    "        return 1;",
+    "    }",
+    "    0",
+    "}",
+    "",
+    "use std::fmt::Debug;",
+    "use std::fmt::Display;",
+  }, dir .. "/src/probe.rs")
+  vim.cmd("edit " .. dir .. "/src/probe.rs")
+  t.check("probe folds come from rust-analyzer", t.ranges(30000), true)
+  -- a run of `use` items is rust-analyzer's imports fold: folded on open,
+  -- reading `use ...`
+  t.check("a run of use items folds on open", t.span(70), "70..71")
+  t.check("imports fold line", vim.fn.foldtextresult(70), "use ...")
+  t.fold(27) -- `mac: *g,` in the struct literal inside the closure
+  t.check(",d in a struct literal inside a closure folds it, closer included", t.span(27), "26..29")
+  t.check("its fold line", vim.fn.foldtextresult(26), "            .map(|g| State { ... })")
+  vim.cmd("normal! zR")
+  t.fold(18)
+  t.check(",d on a wrapped signature folds the parameters through `) -> R {`", t.span(18), "18..22")
+  t.check("parameters fold line", vim.fn.foldtextresult(18), "    fn send( ... ) -> Result<(), fmt::Error> {")
+  t.check("the body stays open under it", vim.fn.foldclosed(23), -1)
+  t.fold(51) -- `Ok(())`, in the body and in nothing smaller
+  t.check(",d in the body while the parameters are folded: the whole function", t.span(51), "18..52")
+  t.check("whole-function fold line", vim.fn.foldtextresult(18), "    fn send( ... ) -> Result<(), fmt::Error> { ... }")
+  vim.cmd("normal! zR")
+  t.fold(51)
+  t.check(",d in the body alone folds the body from `) -> R {`", t.span(51), "22..52")
+  t.check("body fold line", vim.fn.foldtextresult(22), "    ) -> Result<(), fmt::Error> { ... }")
+  t.check("the parameters stay open above it", vim.fn.foldclosed(18), -1)
+  vim.cmd("normal! zR")
+  t.fold(32)
+  t.check("an if branch folds through its `} else {` line", t.span(32), "31..33")
+  t.check("if-branch fold line", vim.fn.foldtextresult(31), "        if channel > 0 { ... } else {")
+  t.check("the else body stays open under it", vim.fn.foldclosed(34), -1)
+  t.fold(34)
+  t.check(",d in the else while the if is folded: the whole chain", t.span(34), "31..35")
+  t.check("whole-chain fold line", vim.fn.foldtextresult(31), "        if channel > 0 { ... } else { ... }")
+  vim.cmd("normal! zR")
+  t.fold(34)
+  t.check(",d in the else alone folds the else branch", t.span(34), "33..35")
+  t.check("else fold line", vim.fn.foldtextresult(33), "        } else { ... }")
+  t.check("the if body stays open above it", vim.fn.foldclosed(32), -1)
+  t.fold(32)
+  t.check(",d in the if while the else is folded: the whole chain", t.span(32), "31..35")
+  vim.cmd("normal! zR")
+  t.fold(43)
+  t.check("wrapped macro arguments fold through `);`", t.span(43), "42..46")
+  t.check("macro fold line", vim.fn.foldtextresult(42), "        println!( ... );")
+  vim.cmd("normal! zR")
+  t.fold(62) -- inside a condition wrapped over three lines before its `{`
+  t.check(",d in a wrapped condition folds the condition through its `{`", t.span(62), "61..64")
+  t.check("condition fold line", vim.fn.foldtextresult(61), "    if x ... {")
+  t.check("the body stays open under it", vim.fn.foldclosed(65), -1)
+  t.fold(65)
+  t.check(",d in the body while the condition is folded: the whole if", t.span(65), "61..66")
+  t.check(
+    "whole-if fold line shows the condition elided, then the body",
+    vim.fn.foldtextresult(61),
+    "    if x ... { ... }"
+  )
+  vim.cmd("normal! zR")
+  t.fold(65)
+  t.check(",d in the body alone folds the body from its `{`", t.span(65), "64..66")
+  t.check("body fold line", vim.fn.foldtextresult(64), "    { ... }")
+  t.check("the condition stays open above it", vim.fn.foldclosed(62), -1)
+
+  vim.cmd("normal! zR")
+  vim.cmd("buffer src/lib.rs")
+  vim.fn.delete(dir .. "/src/probe.rs")
 end, { timeout = 90000, deadline = 150000 })

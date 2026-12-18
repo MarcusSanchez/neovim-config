@@ -20,10 +20,20 @@ end
 -- Navigation
 --------------------------------------------------------------------------------
 
--- Jump to start/end of line with Shift+H/L (LazyVim gives them to the
--- buffer line otherwise)
-map({ "n", "x" }, "<S-h>", "_", opts("Go to First Non-Blank Character"))
-map({ "n", "x" }, "<S-l>", "$", opts("Go to End of Line"))
+-- Jump to start/end of line with Shift+H/L
+map("x", "<S-h>", "_", opts("Go to First Non-Blank Character"))
+map("x", "<S-l>", "$", opts("Go to End of Line"))
+-- on a closed fold these walk the drawn fold line, as h, l, ^, _ and $
+-- do by crease.nvim's own mappings (plugins/crease.lua). Mapped here and
+-- not there: LazyVim gives Shift+H/L to the buffer line after plugins load
+for lhs, step in pairs({
+  ["<S-h>"] = { "_", "Go to First Non-Blank Character" },
+  ["<S-l>"] = { "$", "Go to End of Line" },
+}) do
+  map("n", lhs, function()
+    require("crease.caret").motion(step[1])
+  end, opts(step[2]))
+end
 
 -- Jump half page up/down with Shift+J/K
 -- (up/down follow the j/k swap below: Shift+J goes up, Shift+K goes down)
@@ -89,10 +99,9 @@ map("i", "jj", leave_insert, { expr = true, desc = "Exit Insert Mode" })
 -- previous match (n goes to the next; <Esc> clears the highlighting and
 -- Shift+N joins again). Previous is up the file whichever way the search
 -- was made, as n is always down it.
--- (zv: a mapped search opens no fold by itself, as a typed one does)
 map("n", "<S-N>", function()
   if vim.v.hlsearch == 1 then
-    return (vim.v.searchforward == 1 and "N" or "n") .. "zv"
+    return ("<Cmd>lua require('crease.search').motion(%q)<CR>"):format(vim.v.searchforward == 1 and "N" or "n")
   end
   return "J"
 end, { expr = true, desc = "Previous Search Match / Join Lines" })
@@ -195,6 +204,10 @@ map("n", "D", [["_D]], opts("Delete to End of Line (No Yank)"))
 map("x", "p", [["_dP]], opts("Paste Over Selection (No Yank)"))
 map("x", "P", [["_dP]], opts("Paste Over Selection (No Yank)"))
 
+-- (on a closed fold's line x/X/r edit the character under the caret with
+-- the fold closed, and v opens the fold to select from it: crease.nvim's
+-- own mappings)
+
 -- gc on a selection within a line: a block comment around it, IntelliJ
 -- style (lua/util/comment.lua); linewise selections stay line comments
 map("x", "gc", function()
@@ -221,19 +234,27 @@ local word_motions = {
   e = { [[\w\+]], "", "Next Word Start (skip punctuation)" },
   b = { [[\w\+\>]], "e", "Next Word End (skip punctuation)" },
 }
+-- In normal mode they go through the fold caret: on a closed fold the
+-- same search runs over the drawn fold line, and crosses over its hidden
+-- text, leaving the fold closed (crease.nvim).
 for lhs, motion in pairs(word_motions) do
-  map({ "n", "x" }, lhs, function()
+  local function run()
     vim.fn.search(motion[1], motion[2])
+  end
+  map("x", lhs, run, opts(motion[3]))
+  map("n", lhs, function()
+    require("crease.caret").motion(lhs, run, true)
   end, opts(motion[3]))
 end
 
--- Uppercase WORD movements, the same way round
+-- Uppercase WORD movements: Vim's own. In normal mode crease.nvim maps
+-- them the same way round (plugins/crease.lua), through the fold caret.
 for lhs, motion in pairs({
   W = { "B", "Previous WORD Start" },
   E = { "W", "Next WORD Start" },
   B = { "E", "Next WORD End" },
 }) do
-  map({ "n", "x" }, lhs, motion[1], opts(motion[2]))
+  map("x", lhs, motion[1], opts(motion[2]))
 end
 
 --------------------------------------------------------------------------------
@@ -242,6 +263,20 @@ end
 
 -- Shift+U to redo
 map("n", "<S-U>", "<C-R>", opts("Redo"))
+
+-- search motions reveal a match inside a closed fold only for the visit
+-- (crease.nvim); n goes forward whichever way the search was made, as in
+-- LazyVim. Shift-N goes back while matches are highlighted, else joins
+-- lines (above)
+for _, key in ipairs({ "n", "*", "#" }) do
+  map("n", key, function()
+    local forward = key ~= "n" or vim.v.searchforward == 1
+    require("crease.search").motion(forward and key or "N")
+  end, { desc = ({ n = "Next Search Match", ["*"] = "Search Word Forward", ["#"] = "Search Word Backward" })[key] })
+end
+
+-- (,d folds the region at the cursor, or opens the fold there: mapped by
+-- crease.nvim, plugins/crease.lua)
 
 -- ,r to rename symbol under cursor
 map("n", ",r", "<leader>cr", { remap = true, desc = "Rename Symbol Under Cursor" })

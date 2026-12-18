@@ -13,6 +13,36 @@ function M.diagnostics()
   end
 end
 
+--- Open the LSP hover (noice's styled one). On a closed fold crease.nvim
+--- draws its caret along the fold line while Vim's own cursor stays in the
+--- line's first column, which is where noice puts a window "at the
+--- cursor": the hover is told how far along the caret is. (crease moves
+--- Neovim's own floats to the caret by itself, ge's among them; noice opens
+--- its windows with no autocommands, so nothing hears of this one being
+--- made. The distance goes into the options of noice's route for hovers
+--- instead, which it reads each time it shows one: a private table of
+--- noice's, best effort.)
+function M.hover()
+  local ok, by = pcall(function()
+    return require("crease.caret").offset()
+  end)
+  by = ok and by or 0
+  pcall(function()
+    for _, route in ipairs(require("noice.message.router")._routes) do
+      local filter = route.filter
+      if type(filter) == "table" and filter.event == "lsp" and filter.kind == "hover" and route.opts then
+        -- (off a fold line: as the view has them. Noice picks the side
+        -- the hover opens to by Vim's cursor, and mirrors the column for
+        -- the left: with the caret away from the cursor it opens down
+        -- and to the right of the caret.)
+        route.opts.position = by > 0 and { col = by } or nil
+        route.opts.anchor = by > 0 and "NW" or nil
+      end
+    end
+  end)
+  vim.lsp.buf.hover()
+end
+
 --- Close any open hover / signature docs (noice keeps them up until the
 --- cursor moves) and any LSP floating preview on this tab (ge, native
 --- hover) — wherever <Esc> is pressed, including from inside the float

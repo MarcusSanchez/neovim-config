@@ -9,7 +9,7 @@
 #   tests/bench/run.sh path/to/file    # your own files, read but never written
 #   tests/bench/run.sh --keep ...      # keep the work dir (profiles, logs)
 #
-# Everything the editor writes (sessions, undo) goes to a temporary
+# Everything the editor writes (sessions, folds, undo) goes to a temporary
 # state dir, removed at the end.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)

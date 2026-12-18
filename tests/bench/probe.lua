@@ -175,11 +175,14 @@ function B.wrap_autocmds()
   end
 end
 
---- The handlers that took longest since the last call.
+--- The handlers that took longest since the last call (crease.nvim's
+--- left out: it is measured on its own).
 function B.take_handlers(n)
   local list = {}
   for label, e in pairs(B.handler_ms) do
-    list[#list + 1] = ("%5.1f ms over %3d calls  %s"):format(e[1], e[2], label)
+    if not label:find("crease", 1, true) then
+      list[#list + 1] = ("%5.1f ms over %3d calls  %s"):format(e[1], e[2], label)
+    end
   end
   B.handler_ms = {}
   table.sort(list, function(a, b)

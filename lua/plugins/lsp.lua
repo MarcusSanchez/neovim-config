@@ -4,6 +4,11 @@ return {
   "neovim/nvim-lspconfig",
   opts = {
     inlay_hints = { enabled = false },
+    -- LazyVim would swap the fold expression for vim.lsp.foldexpr() as a
+    -- server attaches; crease.nvim takes the server's ranges itself
+    -- (normalised so a fold hides its closing bracket) behind its own
+    -- expression (plugins/crease.lua)
+    folds = { enabled = false },
     diagnostics = {
       -- only errors get virtual text; warnings and info keep their sign
       -- and underline
@@ -30,10 +35,11 @@ return {
           { "K", false }, -- hover is on gk instead (looked up when pressed:
           -- noice replaces vim.lsp.buf.hover with its styled one after this
           -- spec is read, so a direct reference here would be the stock hover).
+          -- util.popup opens it at crease.nvim's caret on a folded line
           {
             "gk",
             function()
-              vim.lsp.buf.hover()
+              require("util.popup").hover()
             end,
             has = "hover",
             desc = "LSP Hover",

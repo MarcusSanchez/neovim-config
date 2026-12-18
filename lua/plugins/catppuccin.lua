@@ -43,6 +43,10 @@ return {
             TreesitterContextBottom = { style = {} },
             TreesitterContextLineNumberBottom = { style = {} },
 
+            -- the ` ... }` a closed fold shows (crease.nvim)
+            CreaseEllipsis = { fg = colors.overlay1 },
+            CreaseCaret = { fg = colors.base, bg = colors.text }, -- the caret on a closed fold
+
             -- snacks picker / explorer
             -- transparent_background only covers Normal, not NormalFloat, so the
             -- picker windows end up sitting on an opaque mantle slab. Every
