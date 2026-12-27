@@ -30,7 +30,8 @@ return {
             ["@number"] = { fg = colors.sky },
             ["@operator"] = { fg = cherry_blossom },
             ["@type"] = { fg = colors.yellow },
-            ["@punctuation.delimiter"] = { fg = colors.overlay2 },
+            -- commas yellow; this group also holds `;` `.` `:`, which follow
+            ["@punctuation.delimiter"] = { fg = colors.yellow },
             ["@punctuation.special"] = { fg = cherry_blossom },
             ["@lsp.type.enumMember"] = { fg = colors.peach },
             -- treesitter-context: shade the pinned scope line's background so
