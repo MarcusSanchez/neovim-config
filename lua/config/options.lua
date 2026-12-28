@@ -17,6 +17,9 @@ vim.g.ai_cmp = false
 -- shows it, but building it starts trouble's throttles, each a libuv check
 -- handle that runs on every turn of the event loop
 vim.g.trouble_lualine = false
+-- Directories are the snacks explorer's: Neovim's own directory browser
+-- (runtime plugin/dir.lua) would claim a directory's buffer as well
+vim.g.loaded_nvim_dir_plugin = true
 -- h/l cross line ends (the fold caret follows suit: crease.nvim)
 vim.opt.whichwrap:append("h,l")
 
